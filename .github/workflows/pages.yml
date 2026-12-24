@@ -1,0 +1,46 @@
+name: Publish plugin guides
+on:
+  push:
+    branches: [main]
+    paths: [site.zip, .github/workflows/pages.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check and unpack the static website
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          import re
+          with ZipFile('site.zip') as archive:
+              for name in archive.namelist():
+                  if not re.fullmatch(r'guides/(?:index.html|search.js|.nojekyll|(?:regalia|skytether|fangbound|dungeoncore|orerefresh)/(?:index.html|assets/[a-z0-9_/-]+.(?:png|svg|jpe?g|webp)))',name):
+                      raise ValueError('Unexpected public file: '+name)
+              archive.extractall()
+          for name in ('', 'regalia', 'skytether', 'fangbound', 'dungeoncore', 'orerefresh'):
+              assert (Path('guides')/name/'index.html').is_file(), name
+          assert Path('guides/search.js').is_file()
+          PY
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: guides
+      - id: deployment
+        uses: actions/deploy-pages@v4
